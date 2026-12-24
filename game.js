@@ -26,6 +26,23 @@ const PIECES = [
   [[0,0,7],[7,7,7],[0,0,0]],                  // L
 ];
 
+// Paleta más saturada para el tema claro (mismo índice de tipo 1–7)
+const COLORS_LIGHT = [
+  null,
+  '#00acc1', // I
+  '#f9a825', // O
+  '#8e24aa', // T
+  '#43a047', // S
+  '#e53935', // Z
+  '#1e66d0', // J
+  '#ef6c00', // L
+];
+
+const THEMES = {
+  dark:  { colors: COLORS,       grid: '#22222e', highlight: 'rgba(255,255,255,0.12)' },
+  light: { colors: COLORS_LIGHT, grid: '#e1e3ec', highlight: 'rgba(255,255,255,0.3)' },
+};
+
 const LINE_SCORES = [0, 100, 300, 500, 800];
 
 const canvas = document.getElementById('board');
@@ -39,6 +56,10 @@ const overlay = document.getElementById('overlay');
 const overlayTitle = document.getElementById('overlay-title');
 const overlayScore = document.getElementById('overlay-score');
 const restartBtn = document.getElementById('restart-btn');
+const themeBtn = document.getElementById('theme-btn');
+
+// El tema vive fuera de init(): reiniciar la partida no lo cambia. Por defecto, oscuro.
+let theme = 'dark';
 
 let board, current, next, score, lines, level, paused, gameOver, lastTime, dropAccum, dropInterval, animId;
 
@@ -158,18 +179,18 @@ function updateHUD() {
 
 function drawBlock(context, x, y, colorIndex, size, alpha) {
   if (!colorIndex) return;
-  const color = COLORS[colorIndex];
+  const color = THEMES[theme].colors[colorIndex];
   context.globalAlpha = alpha ?? 1;
   context.fillStyle = color;
   context.fillRect(x * size + 1, y * size + 1, size - 2, size - 2);
   // highlight
-  context.fillStyle = 'rgba(255,255,255,0.12)';
+  context.fillStyle = THEMES[theme].highlight;
   context.fillRect(x * size + 1, y * size + 1, size - 2, 4);
   context.globalAlpha = 1;
 }
 
 function drawGrid() {
-  ctx.strokeStyle = '#22222e';
+  ctx.strokeStyle = THEMES[theme].grid;
   ctx.lineWidth = 0.5;
   for (let c = 1; c < COLS; c++) {
     ctx.beginPath();
@@ -216,6 +237,18 @@ function drawNext() {
   for (let r = 0; r < shape.length; r++)
     for (let c = 0; c < shape[r].length; c++)
       drawBlock(nextCtx, offX + c, offY + r, shape[r][c], NB);
+}
+
+function setTheme(name) {
+  theme = name;
+  document.documentElement.dataset.theme = name;
+  const isLight = name === 'light';
+  themeBtn.textContent = isLight ? 'Dark mode' : 'Light mode';
+  themeBtn.setAttribute('aria-pressed', String(isLight));
+  themeBtn.setAttribute('aria-label', isLight ? 'Cambiar a modo oscuro' : 'Cambiar a modo claro');
+  // loop() no redibuja en pausa ni en game over, así que se redibuja aquí
+  draw();
+  drawNext();
 }
 
 function endGame() {
@@ -275,6 +308,11 @@ function init() {
 }
 
 document.addEventListener('keydown', e => {
+  // Con el foco en un botón, Space/Enter no deben activarlo: Space es la caída
+  if (e.target === themeBtn && (e.code === 'Space' || e.code === 'Enter')) {
+    e.preventDefault();
+    if (e.code === 'Enter') return;
+  }
   if (e.code === 'KeyP') { togglePause(); return; }
   if (paused || gameOver) return;
   switch (e.code) {
@@ -300,5 +338,9 @@ document.addEventListener('keydown', e => {
 });
 
 restartBtn.addEventListener('click', init);
+themeBtn.addEventListener('click', () => {
+  setTheme(theme === 'dark' ? 'light' : 'dark');
+  themeBtn.blur();
+});
 
 init();
