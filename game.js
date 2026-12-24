@@ -283,6 +283,8 @@ function loop(ts) {
       current.y++;
     } else {
       lockPiece();
+      // endGame() no puede cancelar el frame en curso: hay que salir sin pedir otro
+      if (gameOver) return;
     }
   }
   draw();
