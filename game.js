@@ -75,11 +75,24 @@ const overlayTitle = document.getElementById('overlay-title');
 const overlayScore = document.getElementById('overlay-score');
 const restartBtn = document.getElementById('restart-btn');
 const themeBtn = document.getElementById('theme-btn');
+const startScreen = document.getElementById('start-screen');
+const playBtn = document.getElementById('play-btn');
+const startRecordsEl = document.getElementById('start-records');
+const gameOverPanel = document.getElementById('game-over-panel');
+const gameOverRecordsEl = document.getElementById('game-over-records');
+const nameForm = document.getElementById('name-form');
+const nameInput = document.getElementById('name-input');
+const resetRecordsBtns = document.querySelectorAll('.reset-records-btn');
 
 // El tema vive fuera de init(): reiniciar la partida no lo cambia. Por defecto, oscuro.
 let theme = 'dark';
 
+// Tampoco se reinicia: una vez pulsado «Jugar», no se vuelve a la pantalla de inicio
+let started = false;
+
 let board, current, next, score, lines, level, paused, gameOver, lastTime, dropAccum, dropInterval, animId, nextBombAt;
+// combo: piezas seguidas que limpian líneas. pendingScore: puntuación del top aún sin guardar.
+let combo, bestCombo, pendingScore, savedRank;
 
 function createBoard() {
   return Array.from({ length: ROWS }, () => new Array(COLS).fill(0));
@@ -172,6 +185,17 @@ function clearLines() {
     dropInterval = Math.max(100, 1000 - (level - 1) * 90);
     updateHUD();
   }
+  return cleared;
+}
+
+// Recibe las líneas limpiadas por la pieza fijada y si era una bomba; actualiza el combo
+function updateCombo(cleared, wasBomb) {
+  if (cleared) {
+    combo++;
+    bestCombo = Math.max(bestCombo, combo);
+  } else if (!wasBomb) {
+    combo = 0;
+  }
 }
 
 function ghostY() {
@@ -200,7 +224,9 @@ function softDrop() {
 function lockPiece() {
   if (current.type === BOMB_TYPE) explode();
   else merge();
-  clearLines();
+  const cleared = clearLines();
+  // Antes de spawn(), que puede terminar la partida y guardar el mejor combo
+  updateCombo(cleared, current.type === BOMB_TYPE);
   spawn();
 }
 
@@ -299,6 +325,61 @@ function endGame() {
   overlayTitle.textContent = 'GAME OVER';
   overlayScore.textContent = `Puntuación: ${score.toLocaleString()}`;
   overlay.classList.remove('hidden');
+  showGameOverRecords();
+}
+
+// Guarda las marcas de la partida y muestra los récords, pidiendo el nombre si entra en el top
+function showGameOverRecords() {
+  saveBestStats(bestCombo, lines);
+  pendingScore = qualifiesForTop(score) ? score : null;
+  gameOverPanel.classList.remove('hidden');
+  nameForm.classList.toggle('hidden', pendingScore === null);
+  renderGameOverRecords();
+  if (pendingScore !== null) nameInput.focus();
+}
+
+// Pinta los récords del game over; si hay una puntuación sin guardar, muestra dónde quedará
+function renderGameOverRecords() {
+  const records = loadRecords();
+  if (pendingScore === null) {
+    renderRecords(gameOverRecordsEl, records, savedRank);
+    return;
+  }
+  const entry = { name: normalizeName(nameInput.value), score: pendingScore };
+  const { top, rank } = addToTop(records.top, entry);
+  renderRecords(gameOverRecordsEl, { ...records, top }, rank);
+}
+
+// Guarda en el top la puntuación pendiente, si la hay, con el nombre escrito
+function savePendingScore() {
+  if (pendingScore === null) return;
+  savedRank = saveScore(nameInput.value, pendingScore);
+  pendingScore = null;
+  nameForm.classList.add('hidden');
+  renderGameOverRecords();
+}
+
+// Borra los récords tras confirmarlo, porque no se puede deshacer
+function resetRecords() {
+  if (!confirm('¿Borrar todos los récords? Esta acción no se puede deshacer.')) return;
+  clearRecords();
+  savedRank = -1;
+  renderRecords(startRecordsEl, loadRecords());
+  renderGameOverRecords();
+}
+
+// Muestra la pantalla de inicio con los récords y detiene el bucle hasta pulsar «Jugar»
+function showStartScreen() {
+  cancelAnimationFrame(animId);
+  renderRecords(startRecordsEl, loadRecords());
+  startScreen.classList.remove('hidden');
+}
+
+// Empieza una partida nueva desde la pantalla de inicio
+function startGame() {
+  started = true;
+  startScreen.classList.add('hidden');
+  init();
 }
 
 function togglePause() {
@@ -343,6 +424,12 @@ function init() {
   dropInterval = 1000;
   dropAccum = 0;
   nextBombAt = BOMB_EVERY_LINES;
+  combo = 0;
+  bestCombo = 0;
+  pendingScore = null;
+  savedRank = -1;
+  nameInput.value = '';
+  gameOverPanel.classList.add('hidden');
   lastTime = performance.now();
   next = randomPiece();
   spawn();
@@ -353,11 +440,18 @@ function init() {
 }
 
 document.addEventListener('keydown', e => {
+  // Lo que se escribe en el nombre (P, Space, flechas) no son órdenes del juego
+  if (e.target === nameInput) {
+    // El campo recibe el foco al perder: una tecla que siga mantenida no debe llenar el nombre
+    if (e.repeat && e.key.length === 1) e.preventDefault();
+    return;
+  }
   // Con el foco en un botón, Space/Enter no deben activarlo: Space es la caída
   if (e.target === themeBtn && (e.code === 'Space' || e.code === 'Enter')) {
     e.preventDefault();
     if (e.code === 'Enter') return;
   }
+  if (!started) return;
   if (e.code === 'KeyP') { togglePause(); return; }
   if (paused || gameOver) return;
   switch (e.code) {
@@ -382,10 +476,21 @@ document.addEventListener('keydown', e => {
   updateHUD();
 });
 
-restartBtn.addEventListener('click', init);
+restartBtn.addEventListener('click', () => {
+  savePendingScore();
+  init();
+});
+playBtn.addEventListener('click', startGame);
+nameForm.addEventListener('submit', e => {
+  e.preventDefault();
+  savePendingScore();
+});
+nameInput.addEventListener('input', renderGameOverRecords);
+resetRecordsBtns.forEach(button => button.addEventListener('click', resetRecords));
 themeBtn.addEventListener('click', () => {
   setTheme(theme === 'dark' ? 'light' : 'dark');
   themeBtn.blur();
 });
 
 init();
+showStartScreen();

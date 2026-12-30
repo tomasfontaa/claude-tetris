@@ -17,10 +17,12 @@ Implementación del clásico **Tetris** en JavaScript vanilla, usando HTML5 Canv
     - [Opción 1: abrir el archivo directamente](#opción-1-abrir-el-archivo-directamente)
     - [Opción 2: servidor local (recomendado)](#opción-2-servidor-local-recomendado)
   - [Controles](#controles)
+  - [Récords](#récords)
   - [Cómo funciona](#cómo-funciona)
     - [1. `index.html`](#1-indexhtml)
     - [2. `style.css`](#2-stylecss)
     - [3. `game.js`](#3-gamejs)
+    - [4. `records.js`](#4-recordsjs)
     - [Flujo del juego](#flujo-del-juego)
   - [Tecnologías](#tecnologías)
   - [Estructura del proyecto](#estructura-del-proyecto)
@@ -44,6 +46,8 @@ Es una versión jugable del Tetris clásico con todas las mecánicas que esperar
 - **Sistema de puntuación** clásico de Tetris (100 / 300 / 500 / 800 multiplicado por nivel).
 - **Niveles** que aumentan cada 10 líneas y aceleran la caída.
 - **Pausa** y **Game Over** con opción de reinicio.
+- **Pantalla de inicio** con el botón **Jugar** y los récords.
+- **Récords locales** (ver [Récords](#récords)).
 
 ---
 
@@ -92,9 +96,21 @@ El botón **Light mode / Dark mode** del panel lateral cambia el tema. El juego 
 
 ---
 
+## Récords
+
+Se guardan en el navegador (`localStorage`, clave `tetris.records`) y se muestran en la pantalla de inicio y al terminar la partida:
+
+- **Top 5** de puntuaciones con el nombre del jugador (máximo 12 caracteres). Si tu puntuación entra, aparece un campo para escribir tu nombre; si reinicias sin guardar, se guarda con lo escrito o como «Anónimo». Cerrar o recargar la página sin guardar pierde la puntuación.
+- **Mejor combo**: máximo de piezas consecutivas que limpian líneas. La bomba no rompe el combo y el combo no da puntos.
+- **Líneas máximas** conseguidas en una sola partida.
+
+El mejor combo y las líneas máximas se guardan al terminar la partida aunque no entres en el top. El botón **Borrar récords** los elimina todos, previa confirmación.
+
+---
+
 ## Cómo funciona
 
-El juego se compone de tres archivos que cooperan:
+El juego se compone de cuatro archivos que cooperan:
 
 ### 1. `index.html`
 
@@ -102,7 +118,7 @@ Define la estructura visual:
 
 - Un `<canvas id="board">` de **300 × 600** píxeles donde se renderiza el tablero.
 - Un panel lateral con `SCORE`, `LINES`, `LEVEL`, vista de la siguiente pieza y la lista de controles.
-- Un overlay para los estados **PAUSA** y **GAME OVER**.
+- Un overlay para los estados **PAUSA** y **GAME OVER**, y otro para la pantalla de inicio.
 
 ### 2. `style.css`
 
@@ -110,7 +126,7 @@ Aporta el aspecto visual con estética _dark / retro arcade_: fondo oscuro, tipo
 
 ### 3. `game.js`
 
-Contiene toda la lógica del juego. A grandes rasgos:
+Contiene la lógica de la partida y conecta los récords con las pantallas. A grandes rasgos:
 
 - **Modelo del tablero**: una matriz `ROWS × COLS` donde cada celda guarda `0` (vacía) o un índice de color (1–9) que identifica la pieza.
 - **Piezas**: definidas como matrices cuadradas. Para rotar se calcula la transposición + reverso de filas (`rotateCW`).
@@ -123,9 +139,15 @@ Contiene toda la lógica del juego. A grandes rasgos:
 - **Temas** (`setTheme`): fija `data-theme` en `<html>`, elige la paleta (`COLORS` / `COLORS_LIGHT`), la rejilla y el brillo desde `THEMES`, y redibuja el tablero y la vista previa (también en pausa y game over).
 - **Ghost piece** (`ghostY`): proyecta la posición final de la pieza actual hacia abajo y la dibuja con `globalAlpha = 0.2`.
 
+### 4. `records.js`
+
+Lee, valida y guarda los récords en `localStorage` (`loadRecords`, `saveScore`, `saveBestStats`, `clearRecords`) y los pinta (`renderRecords`). Si los datos faltan o están corruptos, se parte de unos récords vacíos. Se carga antes que `game.js` como script clásico.
+
 ### Flujo del juego
 
 ```
+init() + showStartScreen()          → al cargar; el bucle queda detenido
+        ↓  botón «Jugar»
 init()
   ├─ createBoard()                  → matriz vacía
   ├─ next = randomPiece()
@@ -141,7 +163,7 @@ init()
    keydown → mover / rotar / soft-drop / hard-drop / pausa
 ```
 
-Cuando una pieza recién generada ya colisiona al aparecer (`spawn`), se dispara `endGame()` y se muestra el overlay de **Game Over**.
+Cuando una pieza recién generada ya colisiona al aparecer (`spawn`), se dispara `endGame()` y se muestra el overlay de **Game Over** con los récords.
 
 ---
 
@@ -163,7 +185,8 @@ Cuando una pieza recién generada ya colisiona al aparecer (`spawn`), se dispara
 03-tetris/
 ├── index.html      # Estructura del DOM y canvas
 ├── style.css       # Estilos del juego (dark theme)
-├── game.js         # Toda la lógica del Tetris (~300 líneas)
+├── records.js      # Récords guardados en localStorage
+├── game.js         # Lógica del Tetris
 └── README.md
 ```
 
