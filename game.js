@@ -14,6 +14,7 @@ const COLORS = [
   '#90caf9', // J - azul pálido
   '#ffb74d', // L - orange
   '#9ea7b3', // Tuerca - gris metálico
+  '#b71c1c', // Bomba - rojo oscuro
 ];
 
 const PIECES = [
@@ -26,13 +27,22 @@ const PIECES = [
   [[6,0,0],[6,6,6],[0,0,0]],                  // J
   [[0,0,7],[7,7,7],[0,0,0]],                  // L
   [[8,8,8],[8,0,8],[8,8,8]],                  // Tuerca (reto: hueco central)
+  [[9]],                                       // Bomba (1 celda, explota 3×3 al aterrizar)
 ];
 
 // Probabilidad de que salga la tuerca; el resto se reparte entre las 7 piezas estándar
 const NUT_TYPE = 8;
 const NUT_CHANCE = 0.05;
 
-// Paleta más saturada para el tema claro (mismo índice de tipo 1–8)
+// Las piezas estándar son los tipos 1–7; la tuerca (8) y la bomba (9) son especiales
+const STANDARD_COUNT = 7;
+
+// La bomba aparece cada BOMB_EVERY_LINES líneas y destruye un área 3×3 al aterrizar
+const BOMB_TYPE = 9;
+const BOMB_EVERY_LINES = 10;
+const BOMB_CELL_SCORE = 10;
+
+// Paleta más saturada para el tema claro (mismo índice de tipo 1–9)
 const COLORS_LIGHT = [
   null,
   '#00acc1', // I
@@ -43,6 +53,7 @@ const COLORS_LIGHT = [
   '#1e66d0', // J
   '#ef6c00', // L
   '#6b7380', // Tuerca
+  '#d50000', // Bomba
 ];
 
 const THEMES = {
@@ -68,16 +79,23 @@ const themeBtn = document.getElementById('theme-btn');
 // El tema vive fuera de init(): reiniciar la partida no lo cambia. Por defecto, oscuro.
 let theme = 'dark';
 
-let board, current, next, score, lines, level, paused, gameOver, lastTime, dropAccum, dropInterval, animId;
+let board, current, next, score, lines, level, paused, gameOver, lastTime, dropAccum, dropInterval, animId, nextBombAt;
 
 function createBoard() {
   return Array.from({ length: ROWS }, () => new Array(COLS).fill(0));
 }
 
 function randomPiece() {
-  const type = Math.random() < NUT_CHANCE
-    ? NUT_TYPE
-    : Math.floor(Math.random() * (PIECES.length - 2)) + 1;
+  let type;
+  if (lines >= nextBombAt) {
+    // Solo sale una bomba aunque se hayan superado varios umbrales de golpe
+    type = BOMB_TYPE;
+    nextBombAt = (Math.floor(lines / BOMB_EVERY_LINES) + 1) * BOMB_EVERY_LINES;
+  } else if (Math.random() < NUT_CHANCE) {
+    type = NUT_TYPE;
+  } else {
+    type = Math.floor(Math.random() * STANDARD_COUNT) + 1;
+  }
   const shape = PIECES[type].map(row => [...row]);
   return { type, shape, x: Math.floor(COLS / 2) - Math.floor(shape[0].length / 2), y: 0 };
 }
@@ -123,6 +141,20 @@ function merge() {
         board[current.y + r][current.x + c] = current.shape[r][c];
 }
 
+// Borra el área 3×3 centrada en la bomba (recortada a los límites) y puntúa las celdas no vacías
+function explode() {
+  const cx = current.x, cy = current.y;
+  let destroyed = 0;
+  for (let r = Math.max(0, cy - 1); r <= Math.min(ROWS - 1, cy + 1); r++) {
+    for (let c = Math.max(0, cx - 1); c <= Math.min(COLS - 1, cx + 1); c++) {
+      if (board[r][c]) destroyed++;
+      board[r][c] = 0;
+    }
+  }
+  score += destroyed * BOMB_CELL_SCORE * level;
+  updateHUD();
+}
+
 function clearLines() {
   let cleared = 0;
   for (let r = ROWS - 1; r >= 0; r--) {
@@ -166,7 +198,8 @@ function softDrop() {
 }
 
 function lockPiece() {
-  merge();
+  if (current.type === BOMB_TYPE) explode();
+  else merge();
   clearLines();
   spawn();
 }
@@ -309,6 +342,7 @@ function init() {
   gameOver = false;
   dropInterval = 1000;
   dropAccum = 0;
+  nextBombAt = BOMB_EVERY_LINES;
   lastTime = performance.now();
   next = randomPiece();
   spawn();
