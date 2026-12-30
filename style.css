@@ -34,6 +34,87 @@
   --shadow: rgba(40, 50, 90, 0.2);
 }
 
+/* ---- Skins: Retro usa las variables de arriba; el resto las sustituye ---- */
+[data-skin="neon"] {
+  --bg: #000000;
+  --text: #f0f0ff;
+  --accent: #00f0ff;
+  --accent-hover: #7df9ff;
+  --accent-contrast: #000000;
+  --canvas-bg: #000000;
+  --border: #00798a;
+  --label: #8a7dff;
+  --muted: #9a9ac0;
+  --kbd-bg: #0a0a18;
+  --kbd-border: #3a2a7a;
+  --kbd-text: #d0d0ff;
+  --overlay-bg: rgba(0, 0, 0, 0.75);
+  --danger: #ff007f;
+  --shadow: rgba(0, 240, 255, 0.35);
+}
+
+[data-skin="pastel"][data-theme="dark"] {
+  --bg: #1e1b2b;
+  --text: #ece6f5;
+  --accent: #c9b6f2;
+  --accent-hover: #ddd0ff;
+  --accent-contrast: #1e1b2b;
+  --canvas-bg: #272336;
+  --border: #443e5c;
+  --label: #958db5;
+  --muted: #aca5c4;
+  --kbd-bg: #2f2a42;
+  --kbd-border: #4c4568;
+  --kbd-text: #cfc8e4;
+  --overlay-bg: rgba(30, 27, 43, 0.78);
+  --danger: #f4b4b4;
+}
+
+[data-skin="pastel"][data-theme="light"] {
+  --bg: #fdf1f6;
+  --text: #43374a;
+  --accent: #8a5fb8;
+  --accent-hover: #a27fd0;
+  --canvas-bg: #fffbfd;
+  --border: #e8d0e0;
+  --label: #8d7391;
+  --muted: #6f5d76;
+  --kbd-bg: #f6e6f1;
+  --kbd-border: #ddc2d8;
+  --kbd-text: #5a4862;
+  --overlay-bg: rgba(253, 241, 246, 0.8);
+  --danger: #b84a63;
+  --shadow: rgba(150, 90, 140, 0.2);
+}
+
+[data-skin="pixel"][data-theme="dark"] {
+  --bg: #181425;
+  --accent: #f8b800;
+  --accent-hover: #ffd04a;
+  --accent-contrast: #181425;
+  --canvas-bg: #100c1c;
+  --border: #5a5378;
+  --label: #8f87b0;
+}
+
+[data-skin="pixel"][data-theme="light"] {
+  --bg: #e8e0cc;
+  --accent: #a83000;
+  --accent-hover: #c84808;
+  --canvas-bg: #f8f4e4;
+  --border: #8c8068;
+  --label: #6a604c;
+}
+
+/* En Pixel art no hay esquinas redondeadas */
+[data-skin="pixel"] #board,
+[data-skin="pixel"] #next-canvas,
+[data-skin="pixel"] #theme-btn,
+[data-skin="pixel"] #skin-select,
+[data-skin="pixel"] #restart-btn {
+  border-radius: 0;
+}
+
 *, *::before, *::after {
   box-sizing: border-box;
   margin: 0;
@@ -215,7 +296,24 @@ kbd {
   letter-spacing: 1px;
 }
 
-#theme-btn:hover {
+#theme-btn:hover:enabled {
   background: var(--accent);
   color: var(--accent-contrast);
+}
+
+#theme-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* ---- Selector de skin ---- */
+#skin-select {
+  background: var(--canvas-bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
 }

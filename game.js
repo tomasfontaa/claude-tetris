@@ -4,19 +4,6 @@ const COLS = 10;
 const ROWS = 20;
 const BLOCK = 30;
 
-const COLORS = [
-  null,
-  '#4dd0e1', // I - cyan
-  '#ffd54f', // O - yellow
-  '#ba68c8', // T - purple
-  '#81c784', // S - green
-  '#e57373', // Z - red
-  '#90caf9', // J - azul pálido
-  '#ffb74d', // L - orange
-  '#9ea7b3', // Tuerca - gris metálico
-  '#b71c1c', // Bomba - rojo oscuro
-];
-
 const PIECES = [
   null,
   [[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]], // I
@@ -42,25 +29,6 @@ const BOMB_TYPE = 9;
 const BOMB_EVERY_LINES = 10;
 const BOMB_CELL_SCORE = 10;
 
-// Paleta más saturada para el tema claro (mismo índice de tipo 1–9)
-const COLORS_LIGHT = [
-  null,
-  '#00acc1', // I
-  '#f9a825', // O
-  '#8e24aa', // T
-  '#43a047', // S
-  '#e53935', // Z
-  '#1e66d0', // J
-  '#ef6c00', // L
-  '#6b7380', // Tuerca
-  '#d50000', // Bomba
-];
-
-const THEMES = {
-  dark:  { colors: COLORS,       grid: '#22222e', highlight: 'rgba(255,255,255,0.12)' },
-  light: { colors: COLORS_LIGHT, grid: '#e1e3ec', highlight: 'rgba(255,255,255,0.3)' },
-};
-
 const LINE_SCORES = [0, 100, 300, 500, 800];
 
 const canvas = document.getElementById('board');
@@ -75,9 +43,11 @@ const overlayTitle = document.getElementById('overlay-title');
 const overlayScore = document.getElementById('overlay-score');
 const restartBtn = document.getElementById('restart-btn');
 const themeBtn = document.getElementById('theme-btn');
+const skinSelect = document.getElementById('skin-select');
 
-// El tema vive fuera de init(): reiniciar la partida no lo cambia. Por defecto, oscuro.
+// Tema y skin viven fuera de init(): reiniciar la partida no los cambia. Por defecto, tema oscuro.
 let theme = 'dark';
+let skinName = loadSkinName();
 
 let board, current, next, score, lines, level, paused, gameOver, lastTime, dropAccum, dropInterval, animId, nextBombAt;
 
@@ -219,20 +189,30 @@ function updateHUD() {
   levelEl.textContent = level;
 }
 
+// Devuelve el tema que se ve: el elegido, salvo en las skins que solo tienen oscuro
+function visibleTheme() {
+  return SKINS[skinName].onlyDark ? 'dark' : theme;
+}
+
+// Devuelve los colores, la rejilla y el brillo de la skin y el tema activos
+function activePalette() {
+  return SKINS[skinName].themes[visibleTheme()];
+}
+
+// Dibuja una celda con la skin activa. Recibe contexto, columna, fila, tipo de pieza,
+// tamaño de celda y opacidad (opcional); no devuelve nada.
 function drawBlock(context, x, y, colorIndex, size, alpha) {
   if (!colorIndex) return;
-  const color = THEMES[theme].colors[colorIndex];
+  const palette = activePalette();
+  // save/restore evita que globalAlpha o shadowBlur se cuelen en el siguiente dibujo
+  context.save();
   context.globalAlpha = alpha ?? 1;
-  context.fillStyle = color;
-  context.fillRect(x * size + 1, y * size + 1, size - 2, size - 2);
-  // highlight
-  context.fillStyle = THEMES[theme].highlight;
-  context.fillRect(x * size + 1, y * size + 1, size - 2, 4);
-  context.globalAlpha = 1;
+  SKINS[skinName].drawBlock(context, x * size, y * size, size, palette.colors[colorIndex], palette.highlight);
+  context.restore();
 }
 
 function drawGrid() {
-  ctx.strokeStyle = THEMES[theme].grid;
+  ctx.strokeStyle = activePalette().grid;
   ctx.lineWidth = 0.5;
   for (let c = 1; c < COLS; c++) {
     ctx.beginPath();
@@ -281,16 +261,37 @@ function drawNext() {
       drawBlock(nextCtx, offX + c, offY + r, shape[r][c], NB);
 }
 
-function setTheme(name) {
-  theme = name;
-  document.documentElement.dataset.theme = name;
-  const isLight = name === 'light';
+// Refleja el tema y la skin en la página (variables CSS y controles del panel); no dibuja
+function applyAppearance() {
+  document.documentElement.dataset.theme = visibleTheme();
+  document.documentElement.dataset.skin = skinName;
+  skinSelect.value = skinName;
+  const isLight = visibleTheme() === 'light';
+  themeBtn.disabled = Boolean(SKINS[skinName].onlyDark);
   themeBtn.textContent = isLight ? 'Dark mode' : 'Light mode';
   themeBtn.setAttribute('aria-pressed', String(isLight));
   themeBtn.setAttribute('aria-label', isLight ? 'Cambiar a modo oscuro' : 'Cambiar a modo claro');
-  // loop() no redibuja en pausa ni en game over, así que se redibuja aquí
+}
+
+// loop() no redibuja en pausa ni en game over, así que tras cambiar el aspecto se fuerza aquí
+function redraw() {
   draw();
   drawNext();
+}
+
+// Cambia entre claro y oscuro. Recibe 'dark' o 'light'; no devuelve nada.
+function setTheme(name) {
+  theme = name;
+  applyAppearance();
+  redraw();
+}
+
+// Cambia de skin y la recuerda. Recibe una clave de SKINS; no devuelve nada.
+function setSkin(name) {
+  skinName = name;
+  saveSkinName(name);
+  applyAppearance();
+  redraw();
 }
 
 function endGame() {
@@ -353,6 +354,12 @@ function init() {
 }
 
 document.addEventListener('keydown', e => {
+  // Las teclas sobre el selector de skin son para elegir opción, no para mover la pieza
+  if (e.target === skinSelect) {
+    // Escape devuelve el control al juego si se cierra el selector sin cambiar de skin
+    if (e.code === 'Escape') skinSelect.blur();
+    return;
+  }
   // Con el foco en un botón, Space/Enter no deben activarlo: Space es la caída
   if (e.target === themeBtn && (e.code === 'Space' || e.code === 'Enter')) {
     e.preventDefault();
@@ -387,5 +394,12 @@ themeBtn.addEventListener('click', () => {
   setTheme(theme === 'dark' ? 'light' : 'dark');
   themeBtn.blur();
 });
+skinSelect.addEventListener('change', () => {
+  setSkin(skinSelect.value);
+  // Sin foco, las flechas vuelven a controlar la partida
+  skinSelect.blur();
+});
 
+// Antes de init(), que ya dibuja la vista previa con la skin guardada
+applyAppearance();
 init();
