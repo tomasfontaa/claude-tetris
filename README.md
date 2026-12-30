@@ -43,7 +43,8 @@ Es una versión jugable del Tetris clásico con todas las mecánicas que esperar
 - **Vista previa** de la siguiente pieza.
 - **Sistema de puntuación** clásico de Tetris (100 / 300 / 500 / 800 multiplicado por nivel).
 - **Niveles** que aumentan cada 10 líneas y aceleran la caída.
-- **Pausa** y **Game Over** con opción de reinicio.
+- **Menú de pausa** para reanudar, reiniciar, ver los controles y elegir el nivel inicial (1–10).
+- **Game Over** con opción de reinicio.
 
 ---
 
@@ -86,7 +87,16 @@ Después abre `http://localhost:8000` en el navegador.
 | `↑` o `X` | Rotar la pieza en sentido horario |
 | `↓`       | Soft drop (bajar más rápido)      |
 | `Espacio` | Hard drop (caída instantánea)     |
-| `P`       | Pausar / reanudar                 |
+| `P` o `Esc` | Abrir / cerrar el menú de pausa |
+
+El menú de pausa ofrece:
+
+- **Reanudar**: vuelve a la partida.
+- **Reiniciar**: abandona la partida y empieza otra sin recargar la página.
+- **Ver controles**: muestra u oculta la lista de teclas.
+- **Nivel inicial**: de 1 a 10. Se aplica a la próxima partida, no a la actual, y no se guarda al recargar.
+
+Con el menú abierto las teclas del juego no actúan, y una tecla pulsada durante la pausa se ignora hasta que se suelta.
 
 El botón **Light mode / Dark mode** del panel lateral cambia el tema. El juego siempre arranca en modo oscuro, la elección no se guarda y reiniciar la partida la conserva.
 
@@ -94,7 +104,7 @@ El botón **Light mode / Dark mode** del panel lateral cambia el tema. El juego 
 
 ## Cómo funciona
 
-El juego se compone de tres archivos que cooperan:
+El juego se compone de cuatro archivos que cooperan:
 
 ### 1. `index.html`
 
@@ -102,7 +112,7 @@ Define la estructura visual:
 
 - Un `<canvas id="board">` de **300 × 600** píxeles donde se renderiza el tablero.
 - Un panel lateral con `SCORE`, `LINES`, `LEVEL`, vista de la siguiente pieza y la lista de controles.
-- Un overlay para los estados **PAUSA** y **GAME OVER**.
+- Un overlay para el **menú de pausa** y otro para **GAME OVER**.
 
 ### 2. `style.css`
 
@@ -110,7 +120,7 @@ Aporta el aspecto visual con estética _dark / retro arcade_: fondo oscuro, tipo
 
 ### 3. `game.js`
 
-Contiene toda la lógica del juego. A grandes rasgos:
+Contiene la lógica de la partida. A grandes rasgos:
 
 - **Modelo del tablero**: una matriz `ROWS × COLS` donde cada celda guarda `0` (vacía) o un índice de color (1–9) que identifica la pieza.
 - **Piezas**: definidas como matrices cuadradas. Para rotar se calcula la transposición + reverso de filas (`rotateCW`).
@@ -119,9 +129,13 @@ Contiene toda la lógica del juego. A grandes rasgos:
 - **Game loop** (`loop`): basado en `requestAnimationFrame`, acumula el tiempo transcurrido y baja la pieza una fila cuando se supera `dropInterval`.
 - **Limpieza de líneas** (`clearLines`): recorre el tablero de abajo hacia arriba; cada fila completa se elimina y se inserta una vacía en la cima.
 - **Puntuación**: usa la tabla clásica `[0, 100, 300, 500, 800]` multiplicada por el nivel actual; el hard drop suma 2 puntos por celda recorrida y el soft drop 1 punto por fila.
-- **Nivel y velocidad**: el nivel sube cada 10 líneas; la velocidad de caída se calcula como `max(100, 1000 − (level − 1) × 90)` milisegundos.
+- **Nivel y velocidad**: se empieza en el nivel inicial elegido y se sube uno cada 10 líneas; `dropIntervalForLevel` calcula la velocidad de caída como `max(100, 1000 − (level − 1) × 90)` milisegundos.
 - **Temas** (`setTheme`): fija `data-theme` en `<html>`, elige la paleta (`COLORS` / `COLORS_LIGHT`), la rejilla y el brillo desde `THEMES`, y redibuja el tablero y la vista previa (también en pausa y game over).
 - **Ghost piece** (`ghostY`): proyecta la posición final de la pieza actual hacia abajo y la dibuja con `globalAlpha = 0.2`.
+
+### 4. `pause-menu.js`
+
+Gestiona el menú de pausa: lo abre y lo cierra, muestra los controles, lee el selector de nivel inicial y recuerda las teclas pulsadas durante la pausa. Es un script clásico que se carga antes de `game.js`.
 
 ### Flujo del juego
 
@@ -138,7 +152,7 @@ init()
      ├─ draw()  (grid + tablero + ghost + pieza actual)
      └─ requestAnimationFrame(loop)
 
-   keydown → mover / rotar / soft-drop / hard-drop / pausa
+   keydown → mover / rotar / soft-drop / hard-drop / menú de pausa
 ```
 
 Cuando una pieza recién generada ya colisiona al aparecer (`spawn`), se dispara `endGame()` y se muestra el overlay de **Game Over**.
@@ -163,7 +177,8 @@ Cuando una pieza recién generada ya colisiona al aparecer (`spawn`), se dispara
 03-tetris/
 ├── index.html      # Estructura del DOM y canvas
 ├── style.css       # Estilos del juego (dark theme)
-├── game.js         # Toda la lógica del Tetris (~300 líneas)
+├── pause-menu.js   # Menú de pausa
+├── game.js         # Lógica de la partida
 └── README.md
 ```
 
@@ -183,7 +198,7 @@ Algunos parámetros fáciles de tunear en `game.js`:
 | `BOMB_EVERY_LINES` | Líneas entre bombas                  | `10`                  |
 | `BOMB_CELL_SCORE`  | Puntos por celda destruida (× nivel) | `10`                  |
 | `LINE_SCORES`  | Puntos por 1, 2, 3 o 4 líneas eliminadas | `[0,100,300,500,800]` |
-| `dropInterval` | Velocidad inicial de caída en ms         | `1000`                |
+| `dropIntervalForLevel()` | Velocidad de caída en ms según el nivel (función) | `1000` en el nivel 1 |
 
 > Si cambias `COLS`, `ROWS` o `BLOCK`, recuerda ajustar también `width` y `height` del `<canvas id="board">` en `index.html` para que coincida (`COLS × BLOCK` × `ROWS × BLOCK`).
 
