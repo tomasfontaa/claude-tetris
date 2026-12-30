@@ -79,7 +79,7 @@ const themeBtn = document.getElementById('theme-btn');
 // El tema vive fuera de init(): reiniciar la partida no lo cambia. Por defecto, oscuro.
 let theme = 'dark';
 
-let board, current, next, score, lines, level, paused, gameOver, lastTime, dropAccum, dropInterval, animId, nextBombAt;
+let board, current, next, score, lines, level, initialLevel, paused, gameOver, lastTime, dropAccum, dropInterval, animId, nextBombAt;
 
 function createBoard() {
   return Array.from({ length: ROWS }, () => new Array(COLS).fill(0));
@@ -155,6 +155,11 @@ function explode() {
   updateHUD();
 }
 
+// Recibe un nivel y devuelve cada cuántos milisegundos baja la pieza.
+function dropIntervalForLevel(level) {
+  return Math.max(100, 1000 - (level - 1) * 90);
+}
+
 function clearLines() {
   let cleared = 0;
   for (let r = ROWS - 1; r >= 0; r--) {
@@ -168,8 +173,8 @@ function clearLines() {
   if (cleared) {
     lines += cleared;
     score += (LINE_SCORES[cleared] || 0) * level;
-    level = Math.floor(lines / 10) + 1;
-    dropInterval = Math.max(100, 1000 - (level - 1) * 90);
+    level = initialLevel + Math.floor(lines / 10);
+    dropInterval = dropIntervalForLevel(level);
     updateHUD();
   }
 }
@@ -304,14 +309,13 @@ function endGame() {
 function togglePause() {
   if (gameOver) return;
   paused = !paused;
-  if (!paused) {
+  if (paused) {
+    cancelAnimationFrame(animId);
+    openPauseMenu();
+  } else {
+    closePauseMenu();
     lastTime = performance.now();
     loop(lastTime);
-  } else {
-    cancelAnimationFrame(animId);
-    overlayTitle.textContent = 'PAUSA';
-    overlayScore.textContent = '';
-    overlay.classList.remove('hidden');
   }
 }
 
@@ -337,10 +341,11 @@ function init() {
   board = createBoard();
   score = 0;
   lines = 0;
-  level = 1;
+  initialLevel = getSelectedStartLevel();
+  level = initialLevel;
   paused = false;
   gameOver = false;
-  dropInterval = 1000;
+  dropInterval = dropIntervalForLevel(level);
   dropAccum = 0;
   nextBombAt = BOMB_EVERY_LINES;
   lastTime = performance.now();
@@ -348,6 +353,7 @@ function init() {
   spawn();
   updateHUD();
   overlay.classList.add('hidden');
+  closePauseMenu();
   cancelAnimationFrame(animId);
   animId = requestAnimationFrame(loop);
 }
@@ -358,8 +364,15 @@ document.addEventListener('keydown', e => {
     e.preventDefault();
     if (e.code === 'Enter') return;
   }
-  if (e.code === 'KeyP') { togglePause(); return; }
-  if (paused || gameOver) return;
+  if (e.code === 'KeyP' || e.code === 'Escape') {
+    if (!e.repeat) togglePause();
+    return;
+  }
+  if (paused) {
+    rememberKeyPressedInMenu(e.code);
+    return;
+  }
+  if (gameOver || isKeyHeldSinceMenu(e)) return;
   switch (e.code) {
     case 'ArrowLeft':
       if (!collide(current.shape, current.x - 1, current.y)) current.x--;
